@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Consensus Art (Minimal)</title>
+    <style>
+        :root {
+            --bg-color: #f4f4f4;
+            /* 关键修改：背景透明度调整为 0.3 (30%) */
+            --hud-bg: rgba(255, 255, 255, 0.3); 
+            --text-main: #000000;
+            --text-sub: #444444;
+            --accent: #222;
+            --highlight: #ff4757;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            height: 100vh;
+            width: 100vw;
+            user-select: none;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 
+         * HUD Container - 核心调整区域
+         */
+        .hud {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            
+            /* 透明度与模糊 */
+            background: var(--hud-bg);
+            backdrop-filter: blur(12px); /* 磨砂效果，保证文字可读 */
+            -webkit-backdrop-filter: blur(12px);
+            
+            /* 尺寸缩小 */
+            padding: 15px 20px;
+            width: 260px; 
+            border-radius: 16px;
+            
+            /* 边框与阴影 */
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+            
+            z-index: 100;
+            transition: all 0.4s ease;
+        }
+
+        /* 锁定状态稍微不透明一点，表明已定型 */
+        .hud.locked {
+            background: rgba(255, 255, 255, 0.5);
+            border-color: #fff;
+        }
+
+        /* Role Badge */
+        .badge {
+            display: inline-block;
+            background: rgba(0,0,0,0.8);
+            color: #fff;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        /* Titles - 字体调小 */
+        h1 {
+            margin: 0;
+            font-size: 14px;
+            color: var(--text-main);
+            letter-spacing: 1px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+        h2 {
+            margin: 2px 0 12px 0;
+            font-size: 10px;
+            color: var(--text-sub);
+            font-weight: 500;
+            opacity: 0.8;
+        }
+
+        /* Progress Bar - 更细 */
+        .progress-container {
+            width: 100%;
+            height: 3px;
+            background: rgba(0,0,0,0.1);
+            margin-bottom: 12px;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .progress-bar {
+            height: 100%;
+            background: var(--accent);
+            width: 0%;
+            transition: width 0.6s ease-out;
+        }
+
+        /* Status Text Area */
+        .status-box {
+            min-height: 28px;
+            margin-bottom: 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .status-en {
+            font-size: 11px;
+            color: var(--text-main);
+            font-weight: 700;
+        }
+        .status-cn {
+            font-size: 9px;
+            color: var(--text-sub);
+        }
+
+        /* Action Button - 紧凑型 */
+        button {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 10px 0;
+            width: 100%;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1.1;
+        }
+
+        button span.btn-en {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        button span.btn-cn {
+            font-size: 9px;
+            font-weight: 400;
+            opacity: 0.9;
+        }
+
+        button:hover:not(:disabled) { transform: translateY(-1px); background: #000; }
+        
+        button.listening {
+            background: var(--highlight);
+            animation: breathe 2s infinite;
+        }
+
+        button:disabled {
+            background: rgba(0,0,0,0.1);
+            color: #555;
+            cursor: not-allowed;
+            box-shadow: none;
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+
+        @keyframes breathe {
+            0% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.4); }
+            50% { box-shadow: 0 0 0 8px rgba(255, 71, 87, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0); }
+        }
+
+        /* Debug Hint */
+        .debug-hint {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 9px;
+            color: #ccc;
+            cursor: pointer;
+            z-index: 200;
+            background: rgba(255,255,255,0.5);
+            padding: 2px 5px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="artCanvas"></canvas>
+
+    <div class="hud" id="hudPanel">
+        <div class="badge" id="roleBadge">VISITOR</div>
+        
+        <h1>Consensus Canvas</h1>
+        <h2>全球共识画板</h2>
+        
+        <div class="progress-container">
+            <div class="progress-bar" id="progFill"></div>
+        </div>
+
+        <div class="status-box">
+            <div class="status-en" id="statusEn">Initializing...</div>
+            <div class="status-cn" id="statusCn">初始化中...</div>
+        </div>
+
+        <button id="startBtn" disabled>
+            <span class="btn-en">Checking ID...</span>
+            <span class="btn-cn">身份校验中...</span>
+        </button>
+    </div>
+    
+    <div class="debug-hint" onclick="resetMyStatus()">[DEV RESET]</div>
+
+<script>
+    /**
+     * ⚙️ CONFIGURATION
+     */
+    const CONFIG = {
+        gridX: 160,
+        gridY: 90,
+        targetOpacity: 0.9,
+        fadeSpeed: 0.04,
+        minGrowth: 5,     
+        maxGrowth: 10,
+        KEY_ARTWORK: 'consensus_art_data_v2', 
+        KEY_USER_ID: 'consensus_user_flag_v2' 
+    };
+
+    const MODIFIERS = {
+        'light': 1, 'pale': 1, '浅': 1, '淡': 1,
+        'dark': -1, 'deep': -1, '深': -1, '暗': -1
+    };
+
+    const BASE_COLORS = {
+        'red': [220, 20, 60], '红色': [220, 20, 60],
+        'green': [34, 139, 34], '绿色': [34, 139, 34],
+        'blue': [0, 100, 255], '蓝色': [0, 100, 255],
+        'yellow': [255, 200, 0], '黄色': [255, 200, 0],
+        'purple': [128, 0, 128], '紫色': [128, 0, 128],
+        'orange': [255, 140, 0], '橙色': [255, 140, 0],
+        'cyan': [0, 180, 180], '青色': [0, 180, 180],
+        'pink': [255, 105, 180], '粉色': [255, 105, 180],
+        'black': [30, 30, 30], '黑色': [30, 30, 30],
+        'grey': [128, 128, 128], '灰色': [128, 128, 128]
+    };
+
+    const totalCells = CONFIG.gridX * CONFIG.gridY;
+    let occupiedGrid = [];
+    let freeList = [];
+    let staticPixels = []; 
+    let activePixels = [];
+    let hasContributed = false; 
+    let isFull = false;
+
+    const canvas = document.getElementById('artCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const hudPanel = document.getElementById('hudPanel');
+    const statusEn = document.getElementById('statusEn');
+    const statusCn = document.getElementById('statusCn');
+    const startBtn = document.getElementById('startBtn');
+    const btnEn = startBtn.querySelector('.btn-en');
+    const btnCn = startBtn.querySelector('.btn-cn');
+    const progFill = document.getElementById('progFill');
+    const roleBadge = document.getElementById('roleBadge');
+    let cellW, cellH;
+
+    for(let y=0; y<CONFIG.gridY; y++) {
+        let row = [];
+        for(let x=0; x<CONFIG.gridX; x++) {
+            row.push(false);
+            freeList.push(y * CONFIG.gridX + x);
+        }
+        occupiedGrid.push(row);
+    }
+
+    function initSystem() {
+        try {
+            const artData = localStorage.getItem(CONFIG.KEY_ARTWORK);
+            if (artData) {
+                const history = JSON.parse(artData);
+                history.forEach(p => {
+                    if (p.x < CONFIG.gridX && p.y < CONFIG.gridY && !occupiedGrid[p.y][p.x]) {
+                        occupiedGrid[p.y][p.x] = true;
+                        staticPixels.push(p);
+                        const fIdx = freeList.indexOf(p.y * CONFIG.gridX + p.x);
+                        if (fIdx > -1) {
+                            freeList[fIdx] = freeList[freeList.length - 1];
+                            freeList.pop();
+                        }
+                    }
+                });
+            }
+        } catch(e) {}
+
+        if (localStorage.getItem(CONFIG.KEY_USER_ID) === 'true') hasContributed = true;
+        updateUI();
+        resize();
+    }
+
+    function saveArtwork(newPixels) {
+        newPixels.forEach(p => staticPixels.push({ x: p.x, y: p.y, rgb: p.rgb }));
+        localStorage.setItem(CONFIG.KEY_ARTWORK, JSON.stringify(staticPixels));
+        updateUI();
+    }
+
+    function lockUser() {
+        hasContributed = true;
+        localStorage.setItem(CONFIG.KEY_USER_ID, 'true');
+        updateUI();
+    }
+
+    function updateUI() {
+        const pct = ((totalCells - freeList.length) / totalCells) * 100;
+        progFill.style.width = `${pct}%`;
+        if (freeList.length === 0) isFull = true;
+
+        if (isFull) {
+            setRole("ARCHIVED", "#FFD700", "#000");
+            setStatus("Masterpiece Completed.", "作品已完成");
+            setBtn("Gallery View Only", "仅供参观", true);
+            hudPanel.classList.add('locked');
+        } 
+        else if (hasContributed) {
+            setRole("CONTRIBUTOR", "#4CAF50", "#FFF");
+            setStatus("Contribution recorded.", "色彩已记录");
+            setBtn("Access Locked", "权限已锁定", true);
+            hudPanel.classList.add('locked');
+        } 
+        else {
+            setRole("ARTIST", "#222", "#FFF");
+            setStatus("One chance to contribute.", "仅一次创作机会");
+            setBtn("Tap to Speak", "点击说出颜色", false);
+            hudPanel.classList.remove('locked');
+        }
+    }
+
+    function setRole(text, bg, color) {
+        roleBadge.textContent = text;
+        roleBadge.style.background = bg;
+        roleBadge.style.color = color;
+    }
+    function setStatus(en, cn) { statusEn.textContent = en; statusCn.textContent = cn; }
+    function setBtn(en, cn, disabled) { btnEn.textContent = en; btnCn.textContent = cn; startBtn.disabled = disabled; }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        cellW = canvas.width / CONFIG.gridX;
+        cellH = canvas.height / CONFIG.gridY;
+        renderFrame();
+    }
+    window.addEventListener('resize', resize);
+
+    function renderFrame() {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        for (let p of staticPixels) {
+            ctx.fillStyle = `rgba(${p.rgb[0]},${p.rgb[1]},${p.rgb[2]}, ${CONFIG.targetOpacity})`;
+            ctx.fillRect(p.x * cellW, p.y * cellH, cellW + 0.5, cellH + 0.5);
+        }
+        if (activePixels.length > 0) {
+            for (let i = activePixels.length - 1; i >= 0; i--) {
+                let p = activePixels[i];
+                p.opacity += CONFIG.fadeSpeed;
+                ctx.fillStyle = `rgba(${p.rgb[0]},${p.rgb[1]},${p.rgb[2]}, ${Math.min(p.opacity, CONFIG.targetOpacity)})`;
+                ctx.fillRect(p.x * cellW, p.y * cellH, cellW + 0.5, cellH + 0.5);
+                if (p.opacity >= CONFIG.targetOpacity) activePixels.splice(i, 1);
+            }
+            requestAnimationFrame(renderFrame);
+        }
+    }
+
+    function growShape(rgbArray) {
+        if (isFull || hasContributed) return;
+        lockUser();
+
+        let targetSize = Math.floor(Math.random() * (CONFIG.maxGrowth - CONFIG.minGrowth + 1)) + CONFIG.minGrowth;
+        if (targetSize > freeList.length) targetSize = freeList.length;
+
+        let seedIdx = Math.floor(Math.random() * freeList.length);
+        let seedVal = freeList[seedIdx];
+        let frontier = [{x: seedVal % CONFIG.gridX, y: Math.floor(seedVal / CONFIG.gridX)}];
+        let newPixels = [];
+
+        markOccupied(seedVal, seedIdx);
+        newPixels.push({...frontier[0], rgb: rgbArray});
+
+        while (newPixels.length < targetSize && frontier.length > 0) {
+            let rIdx = Math.floor(Math.random() * frontier.length);
+            let curr = frontier[rIdx];
+            const dirs = [{x:0,y:-1},{x:0,y:1},{x:-1,y:0},{x:1,y:0}];
+            let valid = [];
+            for(let d of dirs) {
+                let nx=curr.x+d.x, ny=curr.y+d.y;
+                if(nx>=0 && nx<CONFIG.gridX && ny>=0 && ny<CONFIG.gridY && !occupiedGrid[ny][nx]) valid.push({x:nx, y:ny});
+            }
+            if (valid.length > 0) {
+                let next = valid[Math.floor(Math.random() * valid.length)];
+                let gIdx = next.y * CONFIG.gridX + next.x;
+                let fIdx = freeList.indexOf(gIdx);
+                if (fIdx > -1) {
+                    markOccupied(gIdx, fIdx);
+                    newPixels.push({x:next.x, y:next.y, rgb:rgbArray});
+                    frontier.push(next);
+                }
+            } else { frontier.splice(rIdx, 1); }
+        }
+
+        newPixels.forEach(p => activePixels.push({...p, opacity: -Math.random()*0.5}));
+        saveArtwork(newPixels);
+        requestAnimationFrame(renderFrame);
+    }
+
+    function markOccupied(gIdx, fIdx) {
+        occupiedGrid[Math.floor(gIdx/CONFIG.gridX)][gIdx%CONFIG.gridX] = true;
+        freeList[fIdx] = freeList[freeList.length-1];
+        freeList.pop();
+    }
+
+    function parseColor(text) {
+        text = text.toLowerCase();
+        let mod = 0;
+        for (let m in MODIFIERS) if (text.includes(m)) { mod = MODIFIERS[m]; break; }
+        let rgb = null;
+        for (let c in BASE_COLORS) if (text.includes(c)) { rgb = BASE_COLORS[c]; break; }
+        if (!rgb) return null;
+        let [r,g,b] = rgb;
+        if(mod===1){r+=(255-r)*0.5;g+=(255-g)*0.5;b+=(255-b)*0.5} 
+        else if(mod===-1){r*=0.6;g*=0.6;b*=0.6}
+        return [Math.floor(r),Math.floor(g),Math.floor(b)];
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition;
+
+    if (SpeechRecognition) {
+        recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.lang = 'zh-CN';
+        recognition.interimResults = false;
+
+        recognition.onstart = () => {
+             setBtn("Listening...", "正在聆听...", false);
+             startBtn.classList.add('listening');
+             setStatus("Say color...", "请说出颜色...");
+        };
+        recognition.onend = () => {
+            startBtn.classList.remove('listening');
+            if (!hasContributed && !isFull) {
+                 setBtn("Tap to Speak", "点击说出颜色", false);
+                 setStatus("Standby", "准备就绪");
+            }
+        };
+        recognition.onresult = (e) => {
+            if (hasContributed || isFull) { recognition.stop(); return; }
+            const text = e.results[e.results.length-1][0].transcript;
+            const color = parseColor(text);
+            if (color) { recognition.stop(); growShape(color); } 
+            else { setStatus(`Unknown: ${text}`, `无法识别: ${text}`); }
+        };
+        startBtn.onclick = () => {
+            if (hasContributed || isFull) return;
+            if (startBtn.classList.contains('listening')) recognition.stop();
+            else recognition.start();
+        };
+    } else {
+        setBtn("Unsupported", "不支持语音", true);
+    }
+
+    window.resetMyStatus = function() {
+        if(confirm("RESET ID?")) { localStorage.removeItem(CONFIG.KEY_USER_ID); location.reload(); }
+    }
+    setTimeout(initSystem, 100);
+</script>
+</body>
+</html>
